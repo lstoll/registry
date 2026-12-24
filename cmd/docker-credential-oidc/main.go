@@ -13,15 +13,16 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/oauth2"
 	"lds.li/oauth2ext/clitoken"
+	"lds.li/oauth2ext/oauth2client"
+	"lds.li/oauth2ext/oidc"
+	"lds.li/oauth2ext/provider"
+	"lds.li/oauth2ext/tokencache"
+
 	// Register the platform credential stores (macOS keychain, Linux TPM), so
 	// tokens and DPoP keys persist between the helper's invocations. Without
 	// them clitoken falls back to memory and every docker call logs in again.
 	_ "lds.li/oauth2ext/keychainsecrets/auto"
 	_ "lds.li/oauth2ext/tpmsecrets/auto"
-	"lds.li/oauth2ext/oauth2client"
-	"lds.li/oauth2ext/oidc"
-	"lds.li/oauth2ext/provider"
-	"lds.li/oauth2ext/tokencache"
 )
 
 var version = "dev"
