@@ -13,6 +13,11 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/oauth2"
 	"lds.li/oauth2ext/clitoken"
+	// Register the platform credential stores (macOS keychain, Linux TPM), so
+	// tokens and DPoP keys persist between the helper's invocations. Without
+	// them clitoken falls back to memory and every docker call logs in again.
+	_ "lds.li/oauth2ext/keychainsecrets/auto"
+	_ "lds.li/oauth2ext/tpmsecrets/auto"
 	"lds.li/oauth2ext/oauth2client"
 	"lds.li/oauth2ext/oidc"
 	"lds.li/oauth2ext/provider"
@@ -32,6 +37,9 @@ type RegistryOIDCConfig struct {
 	ClientID     string   `yaml:"client_id"`
 	ClientSecret string   `yaml:"client_secret,omitempty"`
 	Scopes       []string `yaml:"scopes,omitempty"`
+	// DPoP binds tokens to a key in the platform store (Secure Enclave or
+	// TPM). Some issuers only allow refresh with DPoP-bound tokens.
+	DPoP bool `yaml:"dpop,omitempty"`
 }
 
 func main() {
@@ -125,7 +133,9 @@ func fetchIDToken(ctx context.Context, serverURL string) (string, error) {
 
 	scopes := rc.Scopes
 	if len(scopes) == 0 {
-		scopes = []string{oidc.ScopeOpenID, "profile", "email"}
+		// offline_access for a refresh token, so the helper can renew the ID
+		// token without a browser.
+		scopes = []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}
 	}
 
 	oauthCfg := &oauth2.Config{
@@ -153,13 +163,27 @@ func fetchIDToken(ctx context.Context, serverURL string) (string, error) {
 		Scopes:   scopes,
 	}.Key()
 
-	cachedTS, err := (&tokencache.Config{
+	// As oidccli does: the platform store holds both the token cache and the
+	// DPoP keys.
+	store := clitoken.PlatformStore()
+	if store == nil {
+		if rc.DPoP {
+			return "", fmt.Errorf("dpop is set for %q, but no platform credential store (keychain or TPM) is available", host)
+		}
+		fmt.Fprintln(os.Stderr, "docker-credential-oidc: no platform credential store; tokens are not cached between calls")
+		store = &clitoken.MemCredentialCache{}
+	}
+	ccfg := &tokencache.Config{
 		Issuer:              rc.Issuer,
 		CacheKey:            cacheKey,
 		WrappedSource:       cliTS,
 		TokenSourceProvider: oauthCfg,
-		Cache:               clitoken.BestStore(),
-	}).TokenSource(ctx)
+		Cache:               store,
+	}
+	if rc.DPoP {
+		ccfg.DPoPKeys = store
+	}
+	cachedTS, err := ccfg.TokenSource(ctx)
 	if err != nil {
 		return "", fmt.Errorf("creating token cache source: %w", err)
 	}

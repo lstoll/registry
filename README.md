@@ -100,8 +100,12 @@ registries:
   registry.example.com:
     issuer: https://id.example.com
     client_id: registry-cli
-    scopes: [openid, profile, email]
+    # Optional: bind tokens to a Secure Enclave/TPM key. Needed where the
+    # issuer only allows refresh with DPoP.
+    dpop: true
 ```
+
+Tokens (and DPoP keys) are cached in the macOS keychain or the Linux TPM and refreshed with `offline_access`, so the browser login only happens when the refresh token runs out. `$DOCKER_CREDENTIAL_OIDC_CONFIG` overrides the config path.
 
 ## Kubernetes (k3s 1.34+ / KEP-4412)
 
