@@ -120,7 +120,7 @@ kind: CredentialProviderConfig
 providers:
   - name: kubelet-credential-oidc
     matchImages:
-      - "registry.example.com/*"
+      - "registry.example.com"
     defaultCacheDuration: "5m"
     apiVersion: credentialprovider.kubelet.k8s.io/v1
     tokenAttributes:

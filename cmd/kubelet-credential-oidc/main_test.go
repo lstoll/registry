@@ -27,8 +27,8 @@ func TestKubeletCredentialProvider(t *testing.T) {
 	if resp.Kind != "CredentialProviderResponse" {
 		t.Errorf("Kind = %q, want CredentialProviderResponse", resp.Kind)
 	}
-	if resp.CacheKeyType != "Token" {
-		t.Errorf("CacheKeyType = %q, want Token", resp.CacheKeyType)
+	if resp.CacheKeyType != "Registry" {
+		t.Errorf("CacheKeyType = %q, want Registry", resp.CacheKeyType)
 	}
 	cred, ok := resp.Auth["registry.example.com"]
 	if !ok {

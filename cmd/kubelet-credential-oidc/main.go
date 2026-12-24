@@ -61,9 +61,14 @@ func handle(r io.Reader, w io.Writer) error {
 	}
 
 	resp := credentialProviderResponse{
-		APIVersion:    apiVersion,
-		Kind:          "CredentialProviderResponse",
-		CacheKeyType:  "Token",
+		APIVersion: apiVersion,
+		Kind:       "CredentialProviderResponse",
+		// The token is good for the whole registry host. The kubelet also keys
+		// its cache on the service account token (tokenAttributes.cacheType:
+		// Token), so this doesn't share one pod's credentials with another.
+		// Only Image, Registry and Global are valid; the kubelet discards a
+		// response with anything else.
+		CacheKeyType:  "Registry",
 		CacheDuration: "5m",
 		Auth: map[string]authConfig{
 			host: {
