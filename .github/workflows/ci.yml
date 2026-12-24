@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Unit & End-to-End Tests
+        run: go test -race -v ./...
+
+      - name: Build
+        run: go build ./...
+
+  s3-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Start SeaweedFS S3
+        run: |
+          docker compose up -d --wait seaweedfs
+          docker compose run --rm create-bucket
+
+      - name: Run S3 Storage Integration Tests
+        env:
+          S3_TEST_ENDPOINT: http://localhost:8333
+          S3_TEST_BUCKET: registry-test
+        run: go test -race -v -run 'TestS3|TestEndToEndWithCraneS3' ./internal/storage ./internal/registry
+
+      - name: Tear Down SeaweedFS
+        if: always()
+        run: docker compose down -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build Dockerfile
+        run: docker build .

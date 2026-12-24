@@ -1,0 +1,62 @@
+# Example OCI registry authorization policy.
+# Load from a local file (--policy ./example-policy.yaml) or from S3/Spaces
+# (--policy s3://my-space/registry/policy.yaml, reloaded automatically via ETag).
+#
+# CEL variables available in `when:` expressions:
+#   repo     (string)           - target OCI repository name (e.g. "apps/api")
+#   claims   (map(string, dyn)) - verified OIDC JWT claims
+#   sub      (string)           - JWT subject claim
+#   provider (string)           - matched provider name
+
+providers:
+  github:
+    issuer: https://token.actions.githubusercontent.com
+    audiences:
+      - https://registry.example.com
+
+  k3s:
+    issuer: https://k3s.example.com
+    audiences:
+      - registry.example.com
+    # Optional hard cap: uncomment to guarantee k3s can never push/delete
+    # max_actions: [pull]
+
+  personal:
+    issuer: https://id.example.com
+    audiences:
+      - registry-cli
+
+# Anonymous (unauthenticated) pull is allowed on matching repos.
+# Pushing/deleting still requires a matching authenticated rule below.
+public:
+  - "public/**"
+
+rules:
+  # GitHub Actions: 1:1 repo isolation — myorg/<name> can only push to apps/<name> or public/<name>
+  - provider: github
+    repos: ["apps/*", "public/*"]
+    actions: [pull, push]
+    when: >
+      claims.repository == "myorg/" + repo.split("/")[1] &&
+      (claims.ref == "refs/heads/main" || claims.ref.startsWith("refs/tags/v"))
+
+  # k3s in-cluster builder (e.g. buildkit/kaniko in the "ci" namespace) can push
+  - provider: k3s
+    repos: ["apps/**"]
+    actions: [pull, push]
+    when: >
+      claims["kubernetes.io"].namespace == "ci" &&
+      claims["kubernetes.io"].serviceaccount.name == "builder"
+
+  # k3s runtime namespaces can only pull
+  - provider: k3s
+    repos: ["apps/**"]
+    actions: [pull]
+    when: >
+      claims["kubernetes.io"].namespace in ["prod", "staging"]
+
+  # Admin access across all repositories via local CLI OIDC login
+  - provider: personal
+    repos: ["**"]
+    actions: [pull, push, delete]
+    when: claims.email == "you@example.com"
